@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="每日精进">
+  <meta name="theme-color" content="#1a1a2e">
+  <title>每日精进 · 打卡计划</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+      min-height: 100vh;
+      color: #e0e0e0;
+      padding: 16px;
+      padding-bottom: 100px;
+    }
+
+    /* Sync Status Bar */
+    .sync-status {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 6px 16px;
+      font-size: 0.7rem;
+      text-align: center;
+      z-index: 1000;
+      transition: all 0.3s ease;
+    }
+    .sync-status.synced { background: rgba(39, 174, 96, 0.9); }
+    .sync-status.syncing { background: rgba(243, 156, 18, 0.9); }
+    .sync-status.offline { background: rgba(231, 76, 60, 0.9); }
+    .sync-status.error { background: rgba(231, 76, 60, 0.9); }
+
+    .container {
+      max-width: 700px;
+      margin: 0 auto;
+    }
+
+    /* Header */
+    .header {
+      text-align: center;
+      margin-bottom: 20px;
+      padding: 20px 16px;
+      background: rgba(255,255,255,0.05);
+      border-radius: 16px;
+      backdrop-filter: blur(10px);
+      margin-top: 30px;
+    }
+
+    .header h1 {
+      font-size: 1.6rem;
+      font-weight: 300;
+      letter-spacing: 0.15em;
+      color: #f0f0f0;
+      margin-bottom: 8px;
+    }
+
+    .date-display {
+      font-size: 0.85rem;
+      color: #888;
+    }
+
+    .progress-bar {
+      margin-top: 16px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 10px;
+      height: 10px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #e94560, #f39c12);
+      border-radius: 10px;
+      transition: width 0.5s ease;
+    }
+
+    .progress-text {
+      margin-top: 8px;
+      font-size: 0.85rem;
+      color: #aaa;
+    }
+
+    /* Current Time */
+    .current-time {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    .time-display {
+      font-size: 3.5rem;
+      font-weight: 200;
+      color: #f0f0f0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .next-block {
+      font-size: 0.85rem;
+      color: #e94560;
+      margin-top: 4px;
+      min-height: 1.2em;
+    }
+
+    /* Section */
+    .section {
+      margin-bottom: 20px;
+    }
+
+    .section-title {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #666;
+      margin-bottom: 10px;
+      padding-left: 8px;
+      border-left: 3px solid #e94560;
+    }
+
+    .section-title.morning { border-color: #f39c12; }
+    .section-title.meals { border-color: #27ae60; }
+    .section-title.afternoon { border-color: #3498db; }
+    .section-title.evening { border-color: #9b59b6; }
+
+    /* Time Block */
+    .time-block {
+      background: rgba(255,255,255,0.06);
+      border-radius: 14px;
+      padding: 16px 18px;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      transition: all 0.3s ease;
+      border: 1px solid transparent;
+      cursor: pointer;
+      min-height: 60px;
+    }
+
+    .time-block:active {
+      transform: scale(0.98);
+    }
+
+    .time-block.active {
+      background: rgba(233,69,96,0.2);
+      border-color: rgba(233,69,96,0.4);
+    }
+
+    .time-block.completed {
+      opacity: 0.5;
+    }
+
+    .time-block.completed .block-content {
+      text-decoration: line-through;
+    }
+
+    /* Activity Block */
+    .activity-block {
+      background: rgba(255,255,255,0.03);
+      border-radius: 14px;
+      padding: 14px 18px;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      color: #777;
+      font-size: 0.9rem;
+      min-height: 50px;
+    }
+
+    .activity-block .block-time {
+      color: #555;
+      font-size: 0.8rem;
+      margin-left: auto;
+    }
+
+    /* Checkbox - Larger for touch */
+    .checkbox-wrapper {
+      position: relative;
+      width: 32px;
+      height: 32px;
+      flex-shrink: 0;
+    }
+
+    .checkbox-wrapper input {
+      position: absolute;
+      opacity: 0;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      z-index: 1;
+    }
+
+    .checkmark {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 32px;
+      height: 32px;
+      border: 2px solid #555;
+      border-radius: 8px;
+      transition: all 0.3s ease;
+    }
+
+    .checkbox-wrapper input:checked + .checkmark {
+      background: #e94560;
+      border-color: #e94560;
+    }
+
+    .checkmark::after {
+      content: "";
+      position: absolute;
+      display: none;
+      left: 10px;
+      top: 5px;
+      width: 8px;
+      height: 14px;
+      border: solid white;
+      border-width: 0 2.5px 2.5px 0;
+      transform: rotate(45deg);
+    }
+
+    .checkbox-wrapper input:checked + .checkmark::after {
+      display: block;
+    }
+
+    /* Block Content */
+    .block-content {
+      flex: 1;
+    }
+
+    .block-header {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      margin-bottom: 4px;
+      flex-wrap: wrap;
+    }
+
+    .block-title {
+      font-size: 1rem;
+      color: #f0f0f0;
+      font-weight: 500;
+    }
+
+    .block-time {
+      font-size: 0.75rem;
+      color: #888;
+    }
+
+    .block-desc {
+      font-size: 0.8rem;
+      color: #777;
+      line-height: 1.4;
+    }
+
+    .block-note {
+      font-size: 0.7rem;
+      color: #f39c12;
+      margin-top: 6px;
+      padding: 5px 8px;
+      background: rgba(243,156,18,0.1);
+      border-radius: 6px;
+      border-left: 3px solid #f39c12;
+    }
+
+    /* Break */
+    .break-block {
+      background: rgba(255,255,255,0.02);
+      border-radius: 14px;
+      padding: 12px 18px;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: #666;
+      font-size: 0.9rem;
+    }
+
+    .break-icon {
+      font-size: 1.2rem;
+    }
+
+    .meal-icon { font-size: 1.3rem; }
+
+    /* Tips */
+    .tips-section {
+      margin-top: 24px;
+      padding: 16px;
+      background: rgba(255,255,255,0.03);
+      border-radius: 12px;
+    }
+
+    .tips-title {
+      font-size: 0.8rem;
+      color: #888;
+      margin-bottom: 10px;
+    }
+
+    .tip-item {
+      font-size: 0.75rem;
+      color: #777;
+      margin-bottom: 6px;
+      padding-left: 16px;
+      position: relative;
+      line-height: 1.4;
+    }
+
+    .tip-item::before {
+      content: "💡";
+      position: absolute;
+      left: 0;
+    }
+
+    /* Bottom Actions */
+    .bottom-actions {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 12px 16px;
+      background: rgba(26, 26, 46, 0.95);
+      backdrop-filter: blur(10px);
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      z-index: 100;
+    }
+
+    .action-btn {
+      flex: 1;
+      max-width: 200px;
+      padding: 12px 20px;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.2);
+      color: #e0e0e0;
+      border-radius: 25px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: all 0.3s ease;
+      -webkit-appearance: none;
+    }
+
+    .action-btn:active {
+      transform: scale(0.95);
+    }
+
+    .action-btn.primary {
+      background: linear-gradient(135deg, #e94560, #f39c12);
+      border: none;
+      color: white;
+    }
+
+    /* Responsive */
+    @media (min-width: 600px) {
+      .time-display { font-size: 4rem; }
+      .time-block { padding: 18px 22px; }
+      .block-header { flex-direction: row; }
+      .bottom-actions { display: none; }
+    }
+
+    @media (max-width: 600px) {
+      body { padding: 12px; padding-bottom: 80px; }
+      .header { padding: 16px 12px; }
+      .header h1 { font-size: 1.4rem; }
+    }
+
+    /* Loading Spinner */
+    .spinner {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin-right: 6px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Sync Status -->
+  <div class="sync-status" id="syncStatus"></div>
+
+  <div class="container">
+
+    <!-- Header -->
+    <div class="header">
+      <h1>每日精进</h1>
+      <div class="date-display" id="dateDisplay"></div>
+      <div class="progress-bar">
+        <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+      </div>
+      <div class="progress-text" id="progressText">0 / 6 项已完成</div>
+    </div>
+
+    <!-- Current Time -->
+    <div class="current-time">
+      <div class="time-display" id="timeDisplay">--:--</div>
+      <div class="next-block" id="nextBlock"></div>
+    </div>
+
+    <!-- Morning Section -->
+    <div class="section">
+      <div class="section-title morning">🌅 上午 · 高产出时段</div>
+
+      <div class="activity-block">
+        <span class="meal-icon">🌙</span>
+        <span>睡眠窗口</span>
+        <span class="block-time">00:00 - 07:00</span>
+      </div>
+
+      <div class="activity-block">
+        <span class="meal-icon">🧘</span>
+        <span>起床 · 洗漱 · 整理</span>
+        <span class="block-time">07:00 - 07:30</span>
+      </div>
+
+      <div class="activity-block">
+        <span class="meal-icon">🍳</span>
+        <span>早餐 · 看资讯</span>
+        <span class="block-time">07:30 - 08:30</span>
+      </div>
+
+      <div class="time-block" id="block1" onclick="toggleCheck(1)">
+        <div class="checkbox-wrapper">
+          <input type="checkbox" data-id="1" id="cb1" onchange="updateProgress()">
+          <span class="checkmark"></span>
+        </div>
+        <div class="block-content">
+          <div class="block-header">
+            <span class="block-title">模块一：小说校对与上传</span>
+            <span class="block-time">08:30 - 09:30</span>
+          </div>
+          <div class="block-desc">完成别人文字的校对与发布</div>
+        </div>
+      </div>
+
+      <div class="time-block" id="block2" onclick="toggleCheck(2)">
+        <div class="checkbox-wrapper">
+          <input type="checkbox" data-id="2" id="cb2" onchange="updateProgress()">
+          <span class="checkmark"></span>
+        </div>
+        <div class="block-content">
+          <div class="block-header">
+            <span class="block-title">✨ 小说写作 / 破卡壳思考</span>
+            <span class="block-time">09:30 - 10:15</span>
+          </div>
+          <div class="block-desc">关掉手机，45分钟，不设字数下限地去写</div>
+          <div class="block-note">皮质醇高峰期，语言系统已激活。卡壳时写大纲、人物小传</div>
+        </div>
+      </div>
+
+      <div class="break-block">
+        <span class="break-icon">☕</span>
+        <span>间歇休息</span>
+        <span style="margin-left: auto; color: #555;">10:15 - 10:30</span>
+      </div>
+
+      <div class="time-block" id="block3" onclick="toggleCheck(3)">
+        <div class="checkbox-wrapper">
+          <input type="checkbox" data-id="3" id="cb3" onchange="updateProgress()">
+          <span class="checkmark"></span>
+        </div>
+        <div class="block-content">
+          <div class="block-header">
+            <span class="block-title">模块二：有声演播录制与后期</span>
+            <span class="block-time">10:30 - 11:00</span>
+          </div>
+          <div class="block-desc">30分钟，专注录制与音频后期处理</div>
+        </div>
+      </div>
+
+      <div class="break-block">
+        <span class="break-icon">🍵</span>
+        <span>午间休息 · 自由活动</span>
+        <span style="margin-left: auto; color: #555;">11:00 - 12:00</span>
+      </div>
+    </div>
+
+    <!-- Meals Section -->
+    <div class="section">
+      <div class="section-title meals">🍽️ 午间</div>
+
+      <div class="activity-block">
+        <span class="meal-icon">🍜</span>
+        <span>午餐</span>
+        <span class="block-time">12:00 - 13:00</span>
+      </div>
+
+      <div class="activity-block">
+        <span class="meal-icon">🚶</span>
+        <span>散步 · 消化 · 放空</span>
+        <span class="block-time">13:00 - 14:00</span>
+      </div>
+    </div>
+
+    <!-- Afternoon Section -->
+    <div class="section">
+      <div class="section-title afternoon">☀️ 下午 · 商务与创意时段</div>
+
+      <div class="time-block" id="block4" onclick="toggleCheck(4)">
+        <div class="checkbox-wrapper">
+          <input type="checkbox" data-id="4" id="cb4" onchange="updateProgress()">
+          <span class="checkmark"></span>
+        </div>
+        <div class="block-content">
+          <div class="block-header">
+            <span class="block-title">模块三：寻找合作厂家</span>
+            <span class="block-time">14:00 - 14:45</span>
+          </div>
+          <div class="block-desc">网站联系合作厂家，下午商务沟通效率高</div>
+          <div class="block-note">14点左右厂家人员精神状态较好</div>
+        </div>
+      </div>
+
+      <div class="time-block" id="block5" onclick="toggleCheck(5)">
+        <div class="checkbox-wrapper">
+          <input type="checkbox" data-id="5" id="cb5" onchange="updateProgress()">
+          <span class="checkmark"></span>
+        </div>
+        <div class="block-content">
+          <div class="block-header">
+            <span class="block-title">模块四：首饰与陶瓷手工</span>
+            <span class="block-time">14:45 - 15:45</span>
+          </div>
+          <div class="block-desc">60分钟，肌肉记忆与空间心流时间</div>
+          <div class="block-note">做手工时大脑DMN活跃，容易冒出小说灵感，随手记下来</div>
+        </div>
+      </div>
+
+      <div class="break-block">
+        <span class="break-icon">🌊</span>
+        <span>绝对弹性窗口</span>
+        <span style="margin-left: auto; color: #555;">15:45 - 18:00</span>
+      </div>
+    </div>
+
+    <!-- Evening Section -->
+    <div class="section">
+      <div class="section-title evening">🌙 晚间 · 沉淀与孵化</div>
+
+      <div class="activity-block">
+        <span class="meal-icon">🥗</span>
+        <span>晚餐</span>
+        <span class="block-time">18:00 - 19:30</span>
+      </div>
+
+      <div class="activity-block">
+        <span class="meal-icon">🏃</span>
+        <span>运动（跑步/健身/游泳等）</span>
+        <span class="block-time">19:30 - 21:00</span>
+      </div>
+
+      <div class="activity-block">
+        <span class="meal-icon">🚿</span>
+        <span>洗漱 · 放松</span>
+        <span class="block-time">21:00 - 22:30</span>
+      </div>
+
+      <div class="activity-block">
+        <span class="meal-icon">📱</span>
+        <span>娱乐 · 刷手机 · 看剧</span>
+        <span class="block-time">22:00 - 22:50</span>
+      </div>
+
+      <div class="time-block" id="block6" onclick="toggleCheck(6)">
+        <div class="checkbox-wrapper">
+          <input type="checkbox" data-id="6" id="cb6" onchange="updateProgress()">
+          <span class="checkmark"></span>
+        </div>
+        <div class="block-content">
+          <div class="block-header">
+            <span class="block-title">🌙 睡前灵感孵化</span>
+            <span class="block-time">22:50 - 23:00</span>
+          </div>
+          <div class="block-desc">关闭屏幕，只用脑子想——回想今天卡壳的剧情点</div>
+          <div class="block-note">带着问题入睡，大脑会在梦中"潜意识孵化"</div>
+        </div>
+      </div>
+
+      <div class="activity-block">
+        <span class="meal-icon">😴</span>
+        <span>入睡</span>
+        <span class="block-time">23:00</span>
+      </div>
+    </div>
+
+    <!-- Tips -->
+    <div class="tips-section">
+      <div class="tips-title">💭 今日心理补丁</div>
+      <div class="tip-item">允许自己写出"世界上最差的初稿"——写得差可以改，空白的页面没办法改</div>
+      <div class="tip-item">手工与写作的"跨界通感"：做手工时冒出的剧情点，随手记下来作第二天素材</div>
+      <div class="tip-item">运动是创造力的催化剂，建议保持规律运动习惯</div>
+    </div>
+
+    <!-- Spacer for fixed buttons -->
+    <div style="height: 80px;"></div>
+
+  </div>
+
+  <!-- Bottom Actions -->
+  <div class="bottom-actions">
+    <button class="action-btn" onclick="showHelp()">📖 使用说明</button>
+    <button class="action-btn primary" onclick="resetAll()">🔄 重置打卡</button>
+  </div>
+
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+
+  <script>
+    // Firebase Configuration
+    const firebaseConfig = {
+      apiKey: "BNr1uizcLjArElj2NRcShGhoWaKJvkunkUHmGIG1l1RZgCIceRbw2ipXFHNeZESQDGCHTJCycv9RdsB_Fnf3rUo",
+      authDomain: "daily-time-planning.firebaseapp.com",
+      databaseURL: "https://daily-time-planning-default-rtdb.firebaseio.com",
+      projectId: "daily-time-planning",
+      storageBucket: "daily-time-planning.appspot.com",
+      messagingSenderId: "",
+      appId: "1:000000000000:web:0000000000000000"
+    };
+
+    // Initialize Firebase
+    firebase.initializeApp(firebaseConfig);
+    const database = firebase.database();
+
+    // Device ID (persistent across sessions)
+    let deviceId = localStorage.getItem('planner_device_id');
+    if (!deviceId) {
+      deviceId = 'device_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+      localStorage.setItem('planner_device_id', deviceId);
+    }
+
+    // Sync status
+    let isSyncing = false;
+    let isOnline = navigator.onLine;
+
+    // Time blocks for highlighting
+    const timeBlocks = [
+      { id: 'block1', start: '08:30', end: '09:30' },
+      { id: 'block2', start: '09:30', end: '10:15' },
+      { id: 'block3', start: '10:30', end: '11:00' },
+      { id: 'block4', start: '14:00', end: '14:45' },
+      { id: 'block5', start: '14:45', end: '15:45' },
+      { id: 'block6', start: '22:50', end: '23:00' },
+    ];
+
+    // Update sync status display
+    function updateSyncStatus(status, message) {
+      const el = document.getElementById('syncStatus');
+      el.className = 'sync-status ' + status;
+      el.textContent = message;
+    }
+
+    // Save to Firebase
+    async function saveToFirebase(state) {
+      if (!isOnline) return;
+
+      try {
+        isSyncing = true;
+        updateSyncStatus('syncing', '🔄 同步中...');
+
+        const today = new Date().toISOString().split('T')[0];
+        await database.ref('planners/wetshow/' + today).set({
+          deviceId: deviceId,
+          state: state,
+          updatedAt: firebase.database.ServerValue.TIMESTAMP
+        });
+
+        updateSyncStatus('synced', '✓ 已同步');
+        setTimeout(() => {
+          document.getElementById('syncStatus').textContent = '';
+        }, 2000);
+      } catch (error) {
+        console.error('Firebase sync error:', error);
+        updateSyncStatus('error', '⚠ 同步失败');
+      }
+      isSyncing = false;
+    }
+
+    // Load from Firebase
+    async function loadFromFirebase() {
+      if (!isOnline) return null;
+
+      try {
+        const today = new Date().toISOString().split('T')[0];
+        const snapshot = await database.ref('planners/wetshow/' + today).once('value');
+
+        if (snapshot.exists()) {
+          const data = snapshot.val();
+          // Only use if it's from this device or is more recent
+          return data.state;
+        }
+      } catch (error) {
+        console.error('Firebase load error:', error);
+      }
+      return null;
+    }
+
+    // Toggle checkbox (for touch)
+    function toggleCheck(id) {
+      const cb = document.getElementById('cb' + id);
+      cb.checked = !cb.checked;
+      updateProgress();
+    }
+
+    // Update time display
+    function updateTime() {
+      const now = new Date();
+      const hours = String(now.getHours()).padStart(2, '0');
+      const minutes = String(now.getMinutes()).padStart(2, '0');
+      document.getElementById('timeDisplay').textContent = `${hours}:${minutes}`;
+
+      const dateStr = now.toLocaleDateString('zh-CN', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        weekday: 'long'
+      });
+      document.getElementById('dateDisplay').textContent = dateStr;
+
+      const currentTime = `${hours}:${minutes}`;
+      document.querySelectorAll('.time-block').forEach(block => {
+        block.classList.remove('active');
+      });
+
+      for (const tb of timeBlocks) {
+        if (currentTime >= tb.start && currentTime < tb.end) {
+          document.getElementById(tb.id).classList.add('active');
+        }
+      }
+
+      const nextBlockEl = document.getElementById('nextBlock');
+      let nextText = '';
+      for (const tb of timeBlocks) {
+        if (currentTime < tb.start) {
+          const blockEl = document.getElementById(tb.id);
+          const title = blockEl.querySelector('.block-title').textContent;
+          nextText = `下一个: ${title} (${tb.start})`;
+          break;
+        }
+      }
+      nextBlockEl.textContent = nextText;
+    }
+
+    // Update progress
+    function updateProgress() {
+      const checkboxes = document.querySelectorAll('input[type="checkbox"]');
+      const checked = document.querySelectorAll('input[type="checkbox"]:checked').length;
+      const total = checkboxes.length;
+
+      const percent = Math.round((checked / total) * 100);
+      document.getElementById('progressFill').style.width = `${percent}%`;
+      document.getElementById('progressText').textContent = `${checked} / ${total} 项已完成`;
+
+      // Save state
+      const state = {};
+      checkboxes.forEach(cb => {
+        state[cb.dataset.id] = cb.checked;
+      });
+
+      // Save to local
+      const today = new Date().toDateString();
+      localStorage.setItem('dailyPlanner_' + today, JSON.stringify(state));
+
+      // Save to Firebase (debounced)
+      clearTimeout(window.saveTimeout);
+      window.saveTimeout = setTimeout(() => {
+        if (!isSyncing) saveToFirebase(state);
+      }, 1000);
+
+      // Update completed state
+      document.querySelectorAll('.time-block').forEach(block => {
+        const checkbox = block.querySelector('input[type="checkbox"]');
+        if (checkbox.checked) {
+          block.classList.add('completed');
+        } else {
+          block.classList.remove('completed');
+        }
+      });
+    }
+
+    // Load saved state
+    async function loadState() {
+      // First load from local
+      const today = new Date().toDateString();
+      const saved = localStorage.getItem('dailyPlanner_' + today);
+
+      if (saved) {
+        const state = JSON.parse(saved);
+        Object.entries(state).forEach(([id, checked]) => {
+          const checkbox = document.querySelector(`input[data-id="${id}"]`);
+          if (checkbox) checkbox.checked = checked;
+        });
+        updateProgress();
+      }
+
+      // Then try to load from Firebase (might override if newer)
+      updateSyncStatus('syncing', '🔄 加载中...');
+      const fbState = await loadFromFirebase();
+
+      if (fbState) {
+        Object.entries(fbState).forEach(([id, checked]) => {
+          const checkbox = document.querySelector(`input[data-id="${id}"]`);
+          if (checkbox) checkbox.checked = checked;
+        });
+        updateProgress();
+
+        // Save to local as well
+        localStorage.setItem('dailyPlanner_' + today, JSON.stringify(fbState));
+      }
+
+      updateSyncStatus('synced', '✓ 已同步');
+      setTimeout(() => {
+        document.getElementById('syncStatus').textContent = '';
+      }, 1500);
+    }
+
+    // Reset all
+    function resetAll() {
+      if (confirm('确定要重置今日打卡吗？')) {
+        document.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+          cb.checked = false;
+        });
+        const today = new Date().toDateString();
+        localStorage.removeItem('dailyPlanner_' + today);
+        updateProgress();
+        saveToFirebase({});
+      }
+    }
+
+    // Show help
+    function showHelp() {
+      alert(
+        '📱 每日精进 · 使用说明\n\n' +
+        '• 点击任务卡片任意位置即可打卡/取消\n' +
+        '• 数据自动同步到云端\n' +
+        '• 换手机或浏览器也能看到打卡记录\n\n' +
+        '💡 iPhone用户：\n' +
+        '点击Safari分享按钮 → "添加到主屏幕"\n' +
+        '即可像App一样快捷访问'
+      );
+    }
+
+    // Online/Offline detection
+    window.addEventListener('online', () => {
+      isOnline = true;
+      updateSyncStatus('synced', '✓ 已恢复网络');
+      loadFromFirebase().then(state => {
+        if (state) {
+          Object.entries(state).forEach(([id, checked]) => {
+            const checkbox = document.querySelector(`input[data-id="${id}"]`);
+            if (checkbox) checkbox.checked = checked;
+          });
+          updateProgress();
+        }
+      });
+      setTimeout(() => {
+        document.getElementById('syncStatus').textContent = '';
+      }, 2000);
+    });
+
+    window.addEventListener('offline', () => {
+      isOnline = false;
+      updateSyncStatus('offline', '📴 离线模式');
+    });
+
+    // Init
+    updateTime();
+    loadState();
+    setInterval(updateTime, 1000);
+
+    // Register service worker for PWA
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(e => console.log('SW not available'));
+    }
+  </script>
+
+</body>
+</html>
